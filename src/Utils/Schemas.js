@@ -11,9 +11,22 @@ export const Schemas = {
     id: z.number().int().positive(),
     content: z.string().optional(),
     keywords: z.string().optional(),
-    importance: z.number().int().min(1).max(5).optional()
-  }).refine(d => d.content !== undefined || d.keywords !== undefined || d.importance !== undefined, {
-    message: 'Provide at least one of: content, keywords, importance.'
+    importance: z.number().int().min(1).max(5).optional(),
+    operations: z.array(z.object({
+      action: z.enum(['replace', 'replace_text']),
+      content: z.string(),
+      find: z.string().min(1).optional(),
+      occurrence: z.number().int().nonnegative().optional(),
+      replace_all: z.boolean().optional(),
+      start: z.number().int().nonnegative().optional(),
+      end: z.number().int().nonnegative().optional(),
+      expected: z.string().optional()
+    })).min(1).optional()
+  }).refine(d =>
+    d.content !== undefined || d.keywords !== undefined ||
+    d.importance !== undefined || d.operations !== undefined,
+  {
+    message: 'Provide at least one of: content, keywords, importance, operations.'
   }),
   delete: z.object({ id: z.number().int().positive() }),
   get: z.object({ id: z.number().int().positive() }),
