@@ -199,6 +199,32 @@ Run separate instances with different database files — useful for keeping work
 
 Each instance maintains a completely independent database.
 
+### Remote / proxied setups (browser-based clients)
+
+Browser-based frontends such as Open WebUI cannot spawn local processes. Instead, run the server on a host and expose it through an MCP proxy (e.g. `mcpo` or any MCP-to-HTTP/OpenAPI gateway), then register the proxy URL in your frontend:
+
+```yaml
+# docker-compose.yml — minimal host-side setup
+services:
+  mcp-memory:
+    image: node:20-alpine
+    working_dir: /app
+    command: node dist/mcp.js /data/memory.db
+    volumes:
+      - ./mcp-memory-sqlite/dist:/app/dist:ro
+      - memory-data:/data
+    restart: unless-stopped
+
+volumes:
+  memory-data:
+```
+
+Registering the tool server in the frontend (generic steps):
+
+1. Wrap the stdio server with your proxy so it is reachable over HTTP (optionally with an API key header).
+2. Add the proxy as a tool/MCP server in the client (e.g. Open WebUI: connection settings → add server by URL, auth header if configured).
+3. Reconnect or refresh the connection afterwards — clients cache tool lists from the moment they connect, so schema changes only appear after a refresh and a new session.
+
 ---
 
 ## System Prompt
