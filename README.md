@@ -16,7 +16,7 @@
 
 - 💾 **SQLite storage** — structured, queryable, durable, zero-config
 - 🔍 **FTS5 full-text search** across content, topic and keywords (`unicode61`, diacritics-aware)
-- 🗂️ **Topics, keywords and importance** for selective context loading
+- 🗂️ **Topics, keywords and importance** for selective context loading; `update` can move an entry to another topic (consolidate inconsistently-named topics without touching the DB directly)
 - 🔁 **Duplicate detection** on `add` — searches for similar entries in the same topic before inserting
 - ✂️ **Targeted text edits** on `update` via `operations` — replace text by find-string or offsets, with an optional `expected` guard enforced on every locator path; failed matches throw instead of silently succeeding
 - 🚀 **8 focused tools:** `add`, `update`, `delete`, `get`, `list`, `search`, `topics`, `dreaming`
@@ -37,7 +37,7 @@
 |---|---|
 | `list` | List entries sorted by importance + recency. **Start here** — call `list(topic="_bootstrap", limit=1)` at session start. |
 | `add` | Add a new memory entry with topic, keywords and importance. Checks for duplicates first. |
-| `update` | Partially update an existing entry by ID — only the fields you provide change. Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
+| `update` | Partially update an existing entry by ID — only the fields you provide change (`content`, `keywords`, `importance`, and optionally `topic` to move/rename an entry's topic). Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
 | `delete` | Delete entry by ID. |
 | `get` | Fetch a single entry by ID. |
 | `search` | FTS5 full-text search across content, topic and keywords. |
@@ -66,6 +66,17 @@ Options per operation:
 - **Offset-based:** `start` + `end` (0-indexed character range), with optional `expected` string as a guard: the edit is rejected unless the characters in `[start, end)` equal `expected` exactly
 - Any mismatch (find text missing, invalid range, `expected` mismatch on either path) **throws** — a failed operation never reports success, and the content stays untouched
 - The response includes `changed` and `content_length`; `content` and `operations` are mutually exclusive
+
+### Moving entries between topics
+
+Setting `topic` on `update` moves the entry — useful to consolidate case-variant topics (e.g. merging `haushalt` into `Haushalt`) through the API instead of direct SQL. The FTS sync triggers update the search index automatically:
+
+```json
+{
+  "tool": "update",
+  "arguments": { "id": 41, "topic": "Haushalt" }
+}
+```
 
 ---
 
