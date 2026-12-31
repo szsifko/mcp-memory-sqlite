@@ -356,9 +356,7 @@ mcp-memory-sqlite/
 │   └── better_sqlite3.node           # Native SQLite binary
 ├── test/
 │   ├── unit.js                       # Unit tests
-│   ├── integration.js                # Integration tests — waits for process close before DB cleanup
-│   └── archive/                      # Archived legacy SDK integration test (not run by build.sh)
-│       └── integration-sdk-legacy.js
+│   └── integration.js                # Integration tests — waits for process close before DB cleanup
 ├── build.cmd                         # Build & test script (Windows)
 ├── build.sh                          # Build & test script (Linux / macOS)
 ├── package.json
