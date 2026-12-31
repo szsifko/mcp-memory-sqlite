@@ -11,6 +11,10 @@ function applyOperations(text, operations) {
       throw new Error(`Unknown operation action: ${op.action}`);
     }
     if (op.find !== undefined) {
+      // Guard applies to both find paths (single occurrence and replace_all).
+      if (op.expected !== undefined && !out.includes(op.expected)) {
+        throw new Error('replace_text: expected text not found in content (changed meanwhile).');
+      }
       if (op.replace_all) {
         if (!out.includes(op.find)) {
           throw new Error('replace_text: find text not found in content.');
