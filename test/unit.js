@@ -120,6 +120,13 @@ async function testDatastore() {
   await update({ id, content: 'Espresso' }, context);
   assert.equal((await get({ id }, context)).memory.content, 'Espresso');
 
+  console.log(' - update topic...');
+  const updTopic = await update({ id, topic: 'prefs' }, context);
+  assert.equal(updTopic.changed, true);
+  assert.equal((await get({ id }, context)).memory.topic, 'prefs');
+  assert.equal((await list({ topic: 'pref' }, context)).memories.length, 0);
+  assert.equal((await list({ topic: 'prefs' }, context)).memories.length, 1);
+
   console.log(' - dreaming...');
   const dr = await dreaming({ limit: 10, offset: 0 }, context);
   assert.equal(dr.success, true);

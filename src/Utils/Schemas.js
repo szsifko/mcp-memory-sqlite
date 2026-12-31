@@ -9,6 +9,7 @@ export const Schemas = {
   }),
   update: z.object({
     id: z.number().int().positive(),
+    topic: z.string().min(1).optional(),
     content: z.string().optional(),
     keywords: z.string().optional(),
     importance: z.number().int().min(1).max(5).optional(),
@@ -24,9 +25,10 @@ export const Schemas = {
     })).min(1).optional()
   }).refine(d =>
     d.content !== undefined || d.keywords !== undefined ||
-    d.importance !== undefined || d.operations !== undefined,
+    d.importance !== undefined || d.topic !== undefined ||
+    d.operations !== undefined,
   {
-    message: 'Provide at least one of: content, keywords, importance, operations.'
+    message: 'Provide at least one of: content, keywords, importance, topic, operations.'
   }),
   delete: z.object({ id: z.number().int().positive() }),
   get: z.object({ id: z.number().int().positive() }),

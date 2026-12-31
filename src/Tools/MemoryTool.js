@@ -63,7 +63,7 @@ export const MemoryTools = [
   },
   {
     name: 'update',
-    description: 'Update content, keywords or importance of a memory by ID. Use operations for targeted text edits (replace_text with find, or start/end offsets).',
+    description: 'Update content, keywords, topic or importance of a memory by ID. Use operations for targeted text edits (replace_text with find, or start/end offsets). Setting topic moves the entry (useful to consolidate inconsistently-named topics).',
     inputSchema: Schemas.update,
     handler: async (args, { repo }) => {
       const existing = repo.getById(args.id);
@@ -79,6 +79,7 @@ export const MemoryTools = [
 
       repo.update({
         id: args.id,
+        topic: args.topic ?? null,
         content,
         keywords: args.keywords ?? null,
         importance: args.importance ?? null
@@ -88,7 +89,7 @@ export const MemoryTools = [
       return {
         success: true,
         id: args.id,
-        changed: row.content !== existing.content,
+        changed: row.content !== existing.content || row.topic !== existing.topic,
         content_length: row.content.length
       };
     }
