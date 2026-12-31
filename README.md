@@ -1,16 +1,16 @@
 # Persistent SQLite Memory for Claude and LLM Agents
 
-> **Give your AI a long-term memory it actually remembers.** `mcp-memory-sqlite` is a lightweight [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server designed for Claude and other LLM agents. It stores structured knowledge in a local SQLite database with full-text search, topic organisation, importance levels, and built-in memory defragmentation — no cloud, no vendor lock-in, no unnecessary dependencies.
+> **Give your AI a long-term memory it actually remembers.** `mcp-memory-sqlite` is a lightweight [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that gives AI assistants persistent knowledge. It stores structured information in a local SQLite database with full-text search, topic organisation, importance levels, and built-in memory defragmentation — no cloud, no vendor lock-in, no unnecessary dependencies. Works with any MCP-capable assistant: Claude Desktop, Open WebUI, or custom agents.
 
 > **Origin:** Based on [pavex/mcp-memory-sqlite](https://github.com/pavex/mcp-memory-sqlite). This fork adds operations-based targeted edits with `expected` guards, topic moves via `update`, an expanded unit/integration test suite, and assorted robustness fixes.
 
-**Designed for Claude Desktop. Built for every user who ever wished their AI could just... remember.** 🧠
+**Built for every user who ever wished their AI could just... remember.** 🧠
 
 ---
 
 # 🧠 mcp-memory-sqlite
 
-**Keywords:** MCP server, Claude memory, persistent memory, Claude Desktop, SQLite MCP, long-term memory, Model Context Protocol, AI memory, LLM memory, claude-desktop
+**Keywords:** MCP server, persistent memory, AI memory, LLM memory, SQLite MCP, long-term memory, Model Context Protocol, Open WebUI, agent memory
 
 ---
 
@@ -161,9 +161,9 @@ Color coding: 🟢 avg importance < 3.5 · 🟡 3.5–4.4 · 🔴 ≥ 4.5
 
 ---
 
-## Claude Desktop Config
+## MCP Client Config
 
-Add the server to your `claude_desktop_config.json`. Always use **absolute paths**.
+Add the server to your MCP client's config. The example below is the stdio format used by Claude Desktop's `claude_desktop_config.json`; other clients (e.g. Open WebUI) typically launch the same command via their MCP/tool-server settings or through an MCP-to-OpenAPI proxy. Always use **absolute paths**.
 
 ### Single instance
 
@@ -203,7 +203,7 @@ Each instance maintains a completely independent database.
 
 ## System Prompt
 
-Add these instructions to Claude's system prompt to get the most out of the memory server:
+Add these instructions to your assistant's system prompt to get the most out of the memory server:
 
 ```
 At the start of each conversation call list(topic="_bootstrap", limit=1) to load identity and memory map.
