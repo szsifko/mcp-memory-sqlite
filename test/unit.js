@@ -151,6 +151,12 @@ async function testUpdateOperations() {
   const cases = [
     // success
     { name: 'find-based replace',           in: 'hallo welt', ops: [{ action: 'replace_text', find: 'welt', content: 'node' }], expect: 'hallo node' },
+    // expected guard on find paths -> success when it matches
+    { name: 'find with matching expected passes', in: 'hallo welt', ops: [{ action: 'replace_text', find: 'welt', content: 'node', expected: 'hallo' }], expect: 'hallo node' },
+    // expected guard on find path -> must throw (was silently ignored before)
+    { name: 'find with mismatching expected throws', in: 'hallo welt', ops: [{ action: 'replace_text', find: 'welt', content: 'node', expected: 'NOPE' }], throws: true },
+    // expected guard on replace_all -> must throw (was silently ignored before)
+    { name: 'replace_all with mismatching expected throws', in: 'a a a', ops: [{ action: 'replace_text', find: 'a', content: 'b', replace_all: true, expected: 'NOPE' }], throws: true },
     // replace_all
     { name: 'replace_all',                  in: 'a a a',      ops: [{ action: 'replace_text', find: 'a', content: 'b', replace_all: true }], expect: 'b b b' },
     // occurrence (0-based)
