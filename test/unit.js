@@ -134,6 +134,70 @@ async function testDatastore() {
 }
 
 // ---------------------------------------------------------------------------
+// Test: update with operations (replace_text)
+// ---------------------------------------------------------------------------
+
+async function testUpdateOperations() {
+  console.log('--- update operations ---');
+
+  const repo = makeRepo();
+  const context = { repo };
+  const handlers = new Map(ToolDefinitions.map(t => [t.name, t.handler]));
+  const add    = handlers.get('add');
+  const get    = handlers.get('get');
+  const update = handlers.get('update');
+  const del    = handlers.get('delete');
+
+  const cases = [
+    // success
+    { name: 'find-based replace',           in: 'hallo welt', ops: [{ action: 'replace_text', find: 'welt', content: 'node' }], expect: 'hallo node' },
+    // replace_all
+    { name: 'replace_all',                  in: 'a a a',      ops: [{ action: 'replace_text', find: 'a', content: 'b', replace_all: true }], expect: 'b b b' },
+    // occurrence (0-based)
+    { name: 'occurrence',                   in: 'x x x',      ops: [{ action: 'replace_text', find: 'x', content: 'y', occurrence: 1 }], expect: 'x y x' },
+    // start/end range
+    { name: 'start/end range',              in: 'abcdef',     ops: [{ action: 'replace_text', start: 1, end: 3, content: 'Z' }], expect: 'aZdef' },
+    // expected guard -> must throw
+    { name: 'expected guard mismatch',      in: 'abcdef',     ops: [{ action: 'replace_text', start: 1, end: 3, content: 'Z', expected: 'WRONG' }], throws: true },
+    // invalid range -> must throw
+    { name: 'invalid start/end range',      in: 'abcdef',     ops: [{ action: 'replace_text', start: 2, end: 99, content: 'Z' }], throws: true },
+    // find missing -> must throw, NOT return success
+    { name: 'missing find text throws',     in: 'hallo',      ops: [{ action: 'replace_text', find: 'not_there', content: 'x' }], throws: true },
+    // op without locator -> must throw
+    { name: 'operation without locator throws', in: 'hallo',  ops: [{ action: 'replace_text', content: 'x' }], throws: true },
+    // content + operations together -> must throw
+    { name: 'content and operations conflict', in: 'hallo',   ops: [{ action: 'replace_text', find: 'hallo', content: 'hi' }], conflictContent: 'other' }
+  ];
+
+  for (const c of cases) {
+    const added = await add({ content: c.in, topic: 'ops-test' }, context);
+    assert.equal(added.success, true, `setup failed for case "${c.name}"`);
+    const cid = added.id;
+
+    if (c.conflictContent) {
+      await assert.rejects(update({ id: cid, content: c.conflictContent, operations: c.ops }, context));
+      console.log(` ✓ ${c.name}`);
+    } else if (c.throws) {
+      await assert.rejects(update({ id: cid, operations: c.ops }, context));
+      // content must stay untouched on failure
+      assert.equal((await get({ id: cid }, context)).memory.content, c.in, `${c.name}: content changed despite error`);
+      console.log(` ✓ ${c.name}`);
+    } else {
+      const res = await update({ id: cid, operations: c.ops }, context);
+      assert.equal(res.success, true);
+      assert.equal(res.changed, true);
+      assert.equal((await get({ id: cid }, context)).memory.content, c.expect);
+      console.log(` ✓ ${c.name}`);
+    }
+
+    await del({ id: cid }, context);
+  }
+
+  repo.close();
+  console.log(' ✓ update operations OK');
+}
+
+// ---------------------------------------------------------------------------
 // Run
 // ---------------------------------------------------------------------------
 
@@ -141,6 +205,7 @@ async function run() {
   console.log('Starting tests...\n');
   testInstaller();
   await testDatastore();
+  await testUpdateOperations();
   console.log('\nAll tests passed!');
 }
 
