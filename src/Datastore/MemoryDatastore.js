@@ -29,7 +29,8 @@ export class MemoryDatastore {
   update(d) {
     const sql = `
       UPDATE memories
-      SET content    = COALESCE(@content,    content),
+      SET topic      = COALESCE(@topic,      topic),
+          content    = COALESCE(@content,    content),
           keywords   = COALESCE(@keywords,   keywords),
           importance = COALESCE(@importance, importance),
           updated_at = STRFTIME('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -41,7 +42,7 @@ export class MemoryDatastore {
   delete(id) {
     const sql = `
       DELETE FROM memories
-      WHERE id = @id
+      WHERE id = ?
     `;
     return this.db.prepare(sql).run({ id });
   }
