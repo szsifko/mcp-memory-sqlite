@@ -1,4 +1,4 @@
-# Persistent SQLite Memory for Claude and LLM Agents
+# Persistent SQLite Memory for AI Agents
 
 > **Give your AI a long-term memory it actually remembers.** `mcp-memory-sqlite` is a lightweight [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that gives AI assistants persistent knowledge. It stores structured information in a local SQLite database with full-text search, topic organisation, importance levels, and built-in memory defragmentation — no cloud, no vendor lock-in, no unnecessary dependencies. Works with any MCP-capable assistant: Claude Desktop, Open WebUI, or custom agents.
 
