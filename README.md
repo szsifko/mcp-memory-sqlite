@@ -2,6 +2,8 @@
 
 > **Give your AI a long-term memory it actually remembers.** `mcp-memory-sqlite` is a lightweight [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server designed for Claude and other LLM agents. It stores structured knowledge in a local SQLite database with full-text search, topic organisation, importance levels, and built-in memory defragmentation — no cloud, no vendor lock-in, no unnecessary dependencies.
 
+> **Origin:** Based on [pavex/mcp-memory-sqlite](https://github.com/pavex/mcp-memory-sqlite). This fork adds operations-based targeted edits with `expected` guards, topic moves via `update`, an expanded unit/integration test suite, and assorted robustness fixes.
+
 **Designed for Claude Desktop. Built for every user who ever wished their AI could just... remember.** 🧠
 
 ---
