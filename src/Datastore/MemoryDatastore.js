@@ -42,7 +42,7 @@ export class MemoryDatastore {
   delete(id) {
     const sql = `
       DELETE FROM memories
-      WHERE id = ?
+      WHERE id = @id
     `;
     return this.db.prepare(sql).run({ id });
   }
