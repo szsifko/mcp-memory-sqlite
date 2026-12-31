@@ -2,6 +2,46 @@ import { Schemas } from '../Utils/Schemas.js';
 
 const fts = (t) => t.replace(/[^\p{L}\p{N}]/gu, ' ').trim().split(/\s+/).slice(0, 8).join(' ');
 
+// Apply text operations to memory content. Throws on any mismatch,
+// so a failed operation can never masquerade as success.
+function applyOperations(text, operations) {
+  let out = text;
+  for (const op of operations) {
+    if (op.action !== 'replace' && op.action !== 'replace_text') {
+      throw new Error(`Unknown operation action: ${op.action}`);
+    }
+    if (op.find !== undefined) {
+      if (op.replace_all) {
+        if (!out.includes(op.find)) {
+          throw new Error('replace_text: find text not found in content.');
+        }
+        out = out.split(op.find).join(op.content);
+      } else {
+        let idx = -1, from = 0;
+        for (let i = 0; i <= (op.occurrence ?? 0); i++) {
+          idx = out.indexOf(op.find, from);
+          if (idx === -1) {
+            throw new Error('replace_text: find text not found in content.');
+          }
+          from = idx + 1;
+        }
+        out = out.slice(0, idx) + op.content + out.slice(idx + op.find.length);
+      }
+    } else if (op.start !== undefined && op.end !== undefined) {
+      if (op.start > op.end || op.end > out.length) {
+        throw new Error('replace_text: invalid start/end range.');
+      }
+      if (op.expected !== undefined && out.slice(op.start, op.end) !== op.expected) {
+        throw new Error('replace_text: expected text does not match content (changed meanwhile).');
+      }
+      out = out.slice(0, op.start) + op.content + out.slice(op.end);
+    } else {
+      throw new Error('Operation needs either find or start+end.');
+    }
+  }
+  return out;
+}
+
 export const MemoryTools = [
   {
     name: 'add',
@@ -19,13 +59,34 @@ export const MemoryTools = [
   },
   {
     name: 'update',
-    description: 'Update content, keywords or importance of a memory by ID.',
+    description: 'Update content, keywords or importance of a memory by ID. Use operations for targeted text edits (replace_text with find, or start/end offsets).',
     inputSchema: Schemas.update,
     handler: async (args, { repo }) => {
-      if (!repo.getById(args.id)) throw new Error(`Memory #${args.id} not found.`);
-      const data = { content: null, keywords: null, importance: null, ...args };
-      repo.update(data);
-      return { success: true, id: args.id };
+      const existing = repo.getById(args.id);
+      if (!existing) throw new Error(`Memory #${args.id} not found.`);
+
+      let content = args.content ?? null;
+      if (args.operations && args.operations.length > 0) {
+        if (content !== null) {
+          throw new Error('Provide either content or operations, not both.');
+        }
+        content = applyOperations(existing.content, args.operations);
+      }
+
+      repo.update({
+        id: args.id,
+        content,
+        keywords: args.keywords ?? null,
+        importance: args.importance ?? null
+      });
+
+      const row = repo.getById(args.id);
+      return {
+        success: true,
+        id: args.id,
+        changed: row.content !== existing.content,
+        content_length: row.content.length
+      };
     }
   },
   {
