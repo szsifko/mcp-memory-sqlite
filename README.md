@@ -18,7 +18,7 @@
 - 🔍 **FTS5 full-text search** across content, topic and keywords (`unicode61`, diacritics-aware)
 - 🗂️ **Topics, keywords and importance** for selective context loading
 - 🔁 **Duplicate detection** on `add` — searches for similar entries in the same topic before inserting
-- ✂️ **Targeted text edits** on `update` via `operations` — replace text by find-string or offsets, with an optional `expected` guard; failed matches throw instead of silently succeeding
+- ✂️ **Targeted text edits** on `update` via `operations` — replace text by find-string or offsets, with an optional `expected` guard enforced on every locator path; failed matches throw instead of silently succeeding
 - 🚀 **8 focused tools:** `add`, `update`, `delete`, `get`, `list`, `search`, `topics`, `dreaming`
 - 🧹 **`dreaming`** — paginated memory defragmentation with LLM workflow instructions
 - ⚡ **Bootstrap strategy** — `_bootstrap` record gives the agent identity + memory map in a single call
@@ -37,7 +37,7 @@
 |---|---|
 | `list` | List entries sorted by importance + recency. **Start here** — call `list(topic="_bootstrap", limit=1)` at session start. |
 | `add` | Add a new memory entry with topic, keywords and importance. Checks for duplicates first. |
-| `update` | Partially update an existing entry by ID — only the fields you provide change. Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard). Failed matches throw instead of silently succeeding. |
+| `update` | Partially update an existing entry by ID — only the fields you provide change. Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
 | `delete` | Delete entry by ID. |
 | `get` | Fetch a single entry by ID. |
 | `search` | FTS5 full-text search across content, topic and keywords. |
@@ -62,9 +62,9 @@ Instead of replacing the whole `content`, you can pass `operations` for surgical
 
 Options per operation:
 
-- **Find-based:** `find` (+ optional `occurrence` — 0-based index of which match to replace, or `replace_all: true`)
-- **Offset-based:** `start` + `end` (0-indexed character range), with optional `expected` string as a guard against concurrent changes
-- Any mismatch (find text missing, invalid range, `expected` mismatch) **throws** — a failed operation never reports success
+- **Find-based:** `find` (+ optional `occurrence` — 0-based index of which match to replace, or `replace_all: true`), plus optional `expected` string as a guard: the edit is rejected unless `expected` occurs somewhere in the current content
+- **Offset-based:** `start` + `end` (0-indexed character range), with optional `expected` string as a guard: the edit is rejected unless the characters in `[start, end)` equal `expected` exactly
+- Any mismatch (find text missing, invalid range, `expected` mismatch on either path) **throws** — a failed operation never reports success, and the content stays untouched
 - The response includes `changed` and `content_length`; `content` and `operations` are mutually exclusive
 
 ---
@@ -106,7 +106,7 @@ node dist/mcp.js work
 
 # Direct path — any path containing / or \ is treated as absolute or relative path
 node dist/mcp.js /data/myproject.db
-node dist/mcp.js C:\notes\memory.db
+node dist/mcp.js C:\notes.db
 ```
 
 > **Note:** In direct-path mode the target directory must already exist.
@@ -125,7 +125,7 @@ node dist/stats.js
 node dist/stats.js work
 
 # Direct path
-node dist/stats.js C:\notes\memory.db
+node dist/stats.js C:\notes.db
 ```
 
 **Example output:**
@@ -135,7 +135,7 @@ node dist/stats.js C:\notes\memory.db
 ────────────────────────────────────────────────────────────────────────────────
 projects          ████████████████████░░░░░░░░░░  12  imp:4.2  today
                   ↳ merkd, php, builder, sqlite
-coding            ██████████████████░░░░░░░░░░░░   9  imp:3.8  yesterday
+coding            ██████████████████░░░░░░░░░░   9  imp:3.8  yesterday
                   ↳ javascript, nodejs, esbuild
 workflow          ████████████░░░░░░░░░░░░░░░░░░   5  imp:4.5  3d ago
 ────────────────────────────────────────────────────────────────────────────────
