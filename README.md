@@ -23,6 +23,7 @@
 - ✂️ **Targeted text edits** on `update` via `operations` — replace text by find-string or offsets, with an optional `expected` guard enforced on every locator path; failed matches throw instead of silently succeeding
 - 🚀 **8 focused tools:** `add`, `update`, `delete`, `get`, `list`, `search`, `topics`, `dreaming`
 - 🧹 **`dreaming`** — paginated memory defragmentation with LLM workflow instructions
+- 🔒 **Narrowable surface** — hide tools per instance to save tokens, or run a read-only instance without the write tools
 - ⚡ **Bootstrap strategy** — `_bootstrap` record gives the agent identity + memory map in a single call
 - 📊 **`stats.js`** — standalone CLI dashboard showing topic distribution, importance and health indicators
 - 📐 **`schema:size`** — reports what each tool definition costs per request
@@ -125,16 +126,20 @@ node dist/mcp.js C:\notes.db
 
 > **Note:** In direct-path mode the target directory must already exist.
 
-### Hiding tools from the model
+### Narrowing the tool surface
 
-A tool schema is sent with every request, so tools that are not part of the normal read/write path are not advertised by default:
+Two variables control what a given instance exposes. Both are per instance, like the database path, and they do different things.
 
-| Tool | Why it is hidden |
+**`MEMORY_HIDDEN_TOOLS`** keeps tools out of `tools/list` while leaving them callable over `tools/call`. The schema is never sent, which is what costs tokens; the ability stays.
+
+| Tool | Why it is hidden by default |
 |---|---|
 | `topics` | Fallback for when `_bootstrap` does not exist yet — `list` and `search` cover the normal case. |
 | `dreaming` | Batch defragmentation, run deliberately rather than mid-conversation. |
 
-Hidden tools stay fully callable over `tools/call`; they are simply absent from `tools/list`, so the model never sees their schema. In native function-calling mode this also means a model cannot invoke them on its own — trigger them from a client that knows the name, or from an instance that advertises them.
+In native function-calling mode a model can only call tools present in the `tools` array, so a hidden tool cannot be triggered by the model — call it from a client that knows the name, or from an instance that advertises it. Hiding is **not** a security boundary: the tool still answers if something calls it.
+
+**`MEMORY_TOOLS`** is an allowlist and does remove capability. Tools outside it are dropped from the registry, so they are absent from `tools/list` *and* rejected by `tools/call`. Use it when a client must not be able to write — a voice satellite, for instance. When both are set, `MEMORY_TOOLS` wins.
 
 ```bash
 # Advertise everything (e.g. a dedicated maintenance instance)
@@ -142,9 +147,10 @@ MEMORY_HIDDEN_TOOLS="" node dist/mcp.js maintenance
 
 # Hide a different set
 MEMORY_HIDDEN_TOOLS="topics,dreaming,delete" node dist/mcp.js work
-```
 
-Like the database path, the variable is per instance.
+# Read-only instance: add, update and delete do not exist here at all
+MEMORY_TOOLS="list,search,get" node dist/mcp.js readonly
+```
 
 ---
 
@@ -191,7 +197,7 @@ Every advertised tool definition is sent with every request, so it is worth know
 npm run schema:size
 ```
 
-The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#hiding-tools-from-the-model) are marked with `·`.
+The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface) are marked with `·`. `MEMORY_TOOLS` is honoured too, so a narrowed instance only reports what it registers.
 
 ---
 
@@ -272,7 +278,9 @@ Before adding new information always call search to check for duplicates.
 Use update instead of add when similar information already exists.
 ```
 
-This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#hiding-tools-from-the-model), add the matching instructions back.
+This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface), add the matching instructions back.
+
+> **Tool names differ per client.** The names above are the MCP tool names. A client that reaches the server through an MCP-to-OpenAPI proxy renames them — Open WebUI via `mcpo`, for example, prefixes the server and the HTTP method, so `add` shows up as something like `memory_add_post`. Check the tool list your client displays and use those names in the prompt.
 
 ---
 
@@ -409,7 +417,8 @@ mcp-memory-sqlite/
 │   ├── Tools/
 │   │   ├── MemoryTool.js             # add, update, delete, get, list, search, topics
 │   │   ├── DreamingTool.js           # dreaming tool with LLM workflow instructions
-│   │   └── ToolDefinitions.js        # Tool registry
+│   │   ├── ToolDefinitions.js        # Tool registry
+│   │   └── ToolSelection.js          # Allowlist and hidden list per instance
 │   └── Utils/
 │       └── Schemas.js                # Zod input schemas for all tools
 ├── dist/                             # Self-contained build output
