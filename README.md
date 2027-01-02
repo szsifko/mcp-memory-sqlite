@@ -25,6 +25,7 @@
 - 🧹 **`dreaming`** — paginated memory defragmentation with LLM workflow instructions
 - ⚡ **Bootstrap strategy** — `_bootstrap` record gives the agent identity + memory map in a single call
 - 📊 **`stats.js`** — standalone CLI dashboard showing topic distribution, importance and health indicators
+- 📐 **`schema:size`** — reports what each tool definition costs per request
 - 🔐 **Clean DB shutdown** — `repo.close()` is called on `SIGINT`, `SIGTERM` and `exit`, releasing WAL locks before any cleanup
 - 📦 **Self-contained build** — `dist/` contains everything including the native SQLite binary
 - ⚡ **Lightweight** — built on the official MCP SDK with minimal dependencies
@@ -39,7 +40,7 @@
 |---|---|
 | `list` | List entries sorted by importance + recency. **Start here** — call `list(topic="_bootstrap", limit=1)` at session start. |
 | `add` | Add a new memory entry with topic, keywords and importance. Checks for duplicates first. |
-| `update` | Partially update an existing entry by ID — only the fields you provide change (`content`, `keywords`, `importance`, and optionally `topic` to move/rename an entry's topic). Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
+| `update` | Partially update an existing entry by ID — only the fields you provide change (`content`, `keywords`, `importance`, and optionally `topic` to move/rename an entry's topic). Supports targeted text edits via `operations` (find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
 | `delete` | Delete entry by ID. |
 | `get` | Fetch a single entry by ID. |
 | `search` | FTS5 full-text search across content, topic and keywords. |
@@ -56,7 +57,7 @@ Instead of replacing the whole `content`, you can pass `operations` for surgical
   "arguments": {
     "id": 42,
     "operations": [
-      { "action": "replace_text", "find": "old value", "content": "new value" }
+      { "find": "old value", "content": "new value" }
     ]
   }
 }
@@ -179,6 +180,18 @@ workflow          ████████████░░░░░░░░�
 ```
 
 Color coding: 🟢 avg importance < 3.5 · 🟡 3.5–4.4 · 🔴 ≥ 4.5
+
+---
+
+## Tool Schema Size
+
+Every advertised tool definition is sent with every request, so it is worth knowing what each one costs:
+
+```bash
+npm run schema:size
+```
+
+The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#hiding-tools-from-the-model) are marked with `·`.
 
 ---
 
@@ -406,6 +419,8 @@ mcp-memory-sqlite/
 ├── test/
 │   ├── unit.js                       # Unit tests
 │   └── integration.js                # Integration tests — waits for process close before DB cleanup
+├── scripts/
+│   └── schema-size.js                # Reports the size of each tool definition
 ├── build.cmd                         # Build & test script (Windows)
 ├── build.sh                          # Build & test script (Linux / macOS)
 ├── package.json
