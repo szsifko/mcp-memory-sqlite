@@ -24,6 +24,7 @@
 - 🚀 **8 focused tools:** `add`, `update`, `delete`, `get`, `list`, `search`, `topics`, `dreaming`
 - 🧹 **`dreaming`** — paginated memory defragmentation with LLM workflow instructions
 - 🔒 **Narrowable surface** — hide tools per instance to save tokens, or run a read-only instance without the write tools
+- 🏷️ **Self-describing tool names** — `MEMORY_TOOL_PREFIX` names an instance's tools (`valerie_add`), so several instances behind one client stay distinguishable in the prompt instead of being told apart by the order the client happened to load them
 - ⚡ **Bootstrap strategy** — `_bootstrap` record gives the agent identity + memory map in a single call
 - 📊 **`stats.js`** — standalone CLI dashboard showing topic distribution, importance and health indicators
 - 📐 **`schema:size`** — reports what each tool definition costs per request
@@ -126,9 +127,9 @@ node dist/mcp.js C:\notes.db
 
 > **Note:** In direct-path mode the target directory must already exist.
 
-### Narrowing the tool surface
+### Naming and narrowing the tool surface
 
-Two variables control what a given instance exposes. Both are per instance, like the database path, and they do different things.
+Three variables control what a given instance exposes and what its tools are called. All are per instance, like the database path.
 
 **`MEMORY_HIDDEN_TOOLS`** keeps tools out of `tools/list` while leaving them callable over `tools/call`. The schema is never sent, which is what costs tokens; the ability stays.
 
@@ -151,6 +152,15 @@ MEMORY_HIDDEN_TOOLS="topics,dreaming,delete" node dist/mcp.js work
 # Read-only instance: add, update and delete do not exist here at all
 MEMORY_TOOLS="list,search,get" node dist/mcp.js readonly
 ```
+
+**`MEMORY_TOOL_PREFIX`** changes no capabilities — only the names. Set it when several instances run behind the same client, because they all expose `add`, `update`, `delete`, `get`, `list`, `search`: nothing in their schemas says which store a call reaches. Clients that load more than one tend to fall back to numbering them by load order, which is invisible to the model, changes on reconnect, and cannot be explained in a system prompt.
+
+```bash
+# This instance's tools become valerie_add, valerie_list, ...
+MEMORY_TOOL_PREFIX="valerie_" node dist/mcp.js /data/valerie.db
+```
+
+An MCP-to-OpenAPI proxy turns the tool name into a path segment, so the model ends up with a self-describing name such as `valerie_add_post` and the prompt can simply state which pool is which. The prefix is applied **after** `MEMORY_TOOLS` and `MEMORY_HIDDEN_TOOLS` are evaluated, so both lists keep using the plain tool names (`list,search,get`, not `valerie_list,...`). Without the variable nothing changes.
 
 ---
 
@@ -197,7 +207,7 @@ Every advertised tool definition is sent with every request, so it is worth know
 npm run schema:size
 ```
 
-The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface) are marked with `·`. `MEMORY_TOOLS` is honoured too, so a narrowed instance only reports what it registers.
+The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#naming-and-narrowing-the-tool-surface) are marked with `·`. `MEMORY_TOOLS` is honoured too, so a narrowed instance only reports what it registers, and `MEMORY_TOOL_PREFIX` is applied, so the names in the report match what the client will see.
 
 ---
 
@@ -220,18 +230,20 @@ Add the server to your MCP client's config. The example below is the stdio forma
 
 ### Multiple isolated instances
 
-Run separate instances with different database files — useful for keeping work and personal memories apart:
+Run separate instances with different database files — useful for keeping work and personal memories apart. Give each one its own prefix so they stay distinguishable in the client:
 
 ```json
 {
   "mcpServers": {
     "memory-work": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp-memory-sqlite/dist/mcp.js", "work"]
+      "args": ["/absolute/path/to/mcp-memory-sqlite/dist/mcp.js", "work"],
+      "env": { "MEMORY_TOOL_PREFIX": "work_" }
     },
     "memory-personal": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp-memory-sqlite/dist/mcp.js", "personal"]
+      "args": ["/absolute/path/to/mcp-memory-sqlite/dist/mcp.js", "personal"],
+      "env": { "MEMORY_TOOL_PREFIX": "personal_" }
     }
   }
 }
@@ -250,6 +262,8 @@ services:
     image: node:20-alpine
     working_dir: /app
     command: node dist/mcp.js /data/memory.db
+    environment:
+      - MEMORY_TOOL_PREFIX=household_
     volumes:
       - ./mcp-memory-sqlite/dist:/app/dist:ro
       - memory-data:/data
@@ -278,9 +292,9 @@ Before adding new information always call search to check for duplicates.
 Use update instead of add when similar information already exists.
 ```
 
-This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface), add the matching instructions back.
+This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#naming-and-narrowing-the-tool-surface), add the matching instructions back.
 
-> **Tool names differ per client.** The names above are the MCP tool names. A client that reaches the server through an MCP-to-OpenAPI proxy renames them — Open WebUI via `mcpo`, for example, prefixes the server and the HTTP method, so `add` shows up as something like `memory_add_post`. Check the tool list your client displays and use those names in the prompt.
+> **Tool names differ per client.** The names above are the MCP tool names. A client that reaches the server through an MCP-to-OpenAPI proxy renames them — Open WebUI via `mcpo`, for example, prefixes the server and the HTTP method, so `add` shows up as something like `memory_add_post`. Set [`MEMORY_TOOL_PREFIX`](#naming-and-narrowing-the-tool-surface) to an instance-specific prefix and write the resulting names into the prompt; without it you are reading names off whatever the client happened to display, and several instances of this server become indistinguishable.
 
 ---
 
@@ -418,7 +432,7 @@ mcp-memory-sqlite/
 │   │   ├── MemoryTool.js             # add, update, delete, get, list, search, topics
 │   │   ├── DreamingTool.js           # dreaming tool with LLM workflow instructions
 │   │   ├── ToolDefinitions.js        # Tool registry
-│   │   └── ToolSelection.js          # Allowlist and hidden list per instance
+│   │   └── ToolSelection.js          # Allowlist, hidden list and tool-name prefix per instance
 │   └── Utils/
 │       └── Schemas.js                # Zod input schemas for all tools
 ├── dist/                             # Self-contained build output
