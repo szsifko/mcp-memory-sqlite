@@ -17,13 +17,32 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
+// Tools that stay callable but are not advertised to the model. Their schemas are
+// never sent with a request, which saves tokens on every turn. Set
+// MEMORY_HIDDEN_TOOLS to an empty string to advertise the full tool list again.
+const HIDDEN_TOOLS = new Set(
+  (process.env.MEMORY_HIDDEN_TOOLS ?? 'topics,dreaming')
+    .split(',')
+    .map(entry => entry.trim())
+    .filter(Boolean)
+);
+
 const handlers = new Map(ToolDefinitions.map(t => [t.name, t.handler]));
+const advertised = ToolDefinitions.filter(t => !HIDDEN_TOOLS.has(t.name));
+
+// Drop the JSON Schema dialect marker: MCP clients do not need it, and it would
+// otherwise be repeated in every advertised tool definition.
+function toInputSchema(schema) {
+  const json = zodToJsonSchema(schema);
+  delete json.$schema;
+  return json;
+}
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: ToolDefinitions.map(t => ({
+  tools: advertised.map(t => ({
     name: t.name,
     description: t.description,
-    inputSchema: zodToJsonSchema(t.inputSchema)
+    inputSchema: toInputSchema(t.inputSchema)
   }))
 }));
 
@@ -34,7 +53,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
   try {
     const result = await handler(args, context);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
   } catch (e) {
     return {
       content: [{ type: 'text', text: e instanceof z.ZodError ? `Validation Error: ${e.message}` : `Error: ${e.message}` }],

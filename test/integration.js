@@ -80,7 +80,7 @@ async function runTest(serverPath, label) {
           const initResp = responses.find(r => r.id === 1);
           const addResp  = responses.find(r => r.id === 2);
           const success  = initResp?.result?.protocolVersion &&
-                           addResp?.result?.content?.[0]?.text?.includes('"success": true');
+                           addResp?.result?.content?.[0]?.text?.includes('"success":true');
 
           if (success) {
             console.log(` ✓ Integration test (${label}) OK`);
