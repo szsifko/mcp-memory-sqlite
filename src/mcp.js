@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { InstallerDatastore } from './Datastore/InstallerDatastore.js';
 import { MemoryDatastore } from './Datastore/MemoryDatastore.js';
 import { ToolDefinitions } from './Tools/ToolDefinitions.js';
+import { selectTools } from './Tools/ToolSelection.js';
 import { Config } from './Config.js';
 
 new InstallerDatastore(Config.DB_PATH);
@@ -17,13 +18,25 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
-const handlers = new Map(ToolDefinitions.map(t => [t.name, t.handler]));
+// MEMORY_TOOLS narrows the registry, MEMORY_HIDDEN_TOOLS only trims what is
+// advertised. See ToolSelection.js for the difference.
+const { registered, advertised } = selectTools(ToolDefinitions);
+
+const handlers = new Map(registered.map(t => [t.name, t.handler]));
+
+// Drop the JSON Schema dialect marker: MCP clients do not need it, and it would
+// otherwise be repeated in every advertised tool definition.
+function toInputSchema(schema) {
+  const json = zodToJsonSchema(schema);
+  delete json.$schema;
+  return json;
+}
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: ToolDefinitions.map(t => ({
+  tools: advertised.map(t => ({
     name: t.name,
     description: t.description,
-    inputSchema: zodToJsonSchema(t.inputSchema)
+    inputSchema: toInputSchema(t.inputSchema)
   }))
 }));
 
@@ -34,7 +47,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 
   try {
     const result = await handler(args, context);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
   } catch (e) {
     return {
       content: [{ type: 'text', text: e instanceof z.ZodError ? `Validation Error: ${e.message}` : `Error: ${e.message}` }],

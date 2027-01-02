@@ -23,8 +23,10 @@
 - ✂️ **Targeted text edits** on `update` via `operations` — replace text by find-string or offsets, with an optional `expected` guard enforced on every locator path; failed matches throw instead of silently succeeding
 - 🚀 **8 focused tools:** `add`, `update`, `delete`, `get`, `list`, `search`, `topics`, `dreaming`
 - 🧹 **`dreaming`** — paginated memory defragmentation with LLM workflow instructions
+- 🔒 **Narrowable surface** — hide tools per instance to save tokens, or run a read-only instance without the write tools
 - ⚡ **Bootstrap strategy** — `_bootstrap` record gives the agent identity + memory map in a single call
 - 📊 **`stats.js`** — standalone CLI dashboard showing topic distribution, importance and health indicators
+- 📐 **`schema:size`** — reports what each tool definition costs per request
 - 🔐 **Clean DB shutdown** — `repo.close()` is called on `SIGINT`, `SIGTERM` and `exit`, releasing WAL locks before any cleanup
 - 📦 **Self-contained build** — `dist/` contains everything including the native SQLite binary
 - ⚡ **Lightweight** — built on the official MCP SDK with minimal dependencies
@@ -39,12 +41,12 @@
 |---|---|
 | `list` | List entries sorted by importance + recency. **Start here** — call `list(topic="_bootstrap", limit=1)` at session start. |
 | `add` | Add a new memory entry with topic, keywords and importance. Checks for duplicates first. |
-| `update` | Partially update an existing entry by ID — only the fields you provide change (`content`, `keywords`, `importance`, and optionally `topic` to move/rename an entry's topic). Supports targeted text edits via `operations` (`replace_text`: find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
+| `update` | Partially update an existing entry by ID — only the fields you provide change (`content`, `keywords`, `importance`, and optionally `topic` to move/rename an entry's topic). Supports targeted text edits via `operations` (find-based or offset-based, with optional `expected` guard on all paths). Failed matches throw instead of silently succeeding. |
 | `delete` | Delete entry by ID. |
 | `get` | Fetch a single entry by ID. |
 | `search` | FTS5 full-text search across content, topic and keywords. |
-| `topics` | List all distinct topics — fallback if `_bootstrap` does not exist yet. |
-| `dreaming` | Paginated memory defragmentation — retrieve batches and reorganize with the LLM. |
+| `topics` | List all distinct topics — fallback if `_bootstrap` does not exist yet. Not advertised by default. |
+| `dreaming` | Paginated memory defragmentation — retrieve batches and reorganize with the LLM. Not advertised by default. |
 
 ### Targeted edits with `update` operations
 
@@ -56,7 +58,7 @@ Instead of replacing the whole `content`, you can pass `operations` for surgical
   "arguments": {
     "id": 42,
     "operations": [
-      { "action": "replace_text", "find": "old value", "content": "new value" }
+      { "find": "old value", "content": "new value" }
     ]
   }
 }
@@ -124,6 +126,32 @@ node dist/mcp.js C:\notes.db
 
 > **Note:** In direct-path mode the target directory must already exist.
 
+### Narrowing the tool surface
+
+Two variables control what a given instance exposes. Both are per instance, like the database path, and they do different things.
+
+**`MEMORY_HIDDEN_TOOLS`** keeps tools out of `tools/list` while leaving them callable over `tools/call`. The schema is never sent, which is what costs tokens; the ability stays.
+
+| Tool | Why it is hidden by default |
+|---|---|
+| `topics` | Fallback for when `_bootstrap` does not exist yet — `list` and `search` cover the normal case. |
+| `dreaming` | Batch defragmentation, run deliberately rather than mid-conversation. |
+
+In native function-calling mode a model can only call tools present in the `tools` array, so a hidden tool cannot be triggered by the model — call it from a client that knows the name, or from an instance that advertises it. Hiding is **not** a security boundary: the tool still answers if something calls it.
+
+**`MEMORY_TOOLS`** is an allowlist and does remove capability. Tools outside it are dropped from the registry, so they are absent from `tools/list` *and* rejected by `tools/call`. Use it when a client must not be able to write — a voice satellite, for instance. When both are set, `MEMORY_TOOLS` wins.
+
+```bash
+# Advertise everything (e.g. a dedicated maintenance instance)
+MEMORY_HIDDEN_TOOLS="" node dist/mcp.js maintenance
+
+# Hide a different set
+MEMORY_HIDDEN_TOOLS="topics,dreaming,delete" node dist/mcp.js work
+
+# Read-only instance: add, update and delete do not exist here at all
+MEMORY_TOOLS="list,search,get" node dist/mcp.js readonly
+```
+
 ---
 
 ## Memory Stats
@@ -158,6 +186,18 @@ workflow          ████████████░░░░░░░░�
 ```
 
 Color coding: 🟢 avg importance < 3.5 · 🟡 3.5–4.4 · 🔴 ≥ 4.5
+
+---
+
+## Tool Schema Size
+
+Every advertised tool definition is sent with every request, so it is worth knowing what each one costs:
+
+```bash
+npm run schema:size
+```
+
+The report lists each tool with its character count and a rough token estimate (characters / 3.8), sorted by size, and totals the advertised and hidden definitions separately. Tools suppressed via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface) are marked with `·`. `MEMORY_TOOLS` is honoured too, so a narrowed instance only reports what it registers.
 
 ---
 
@@ -235,10 +275,12 @@ Add these instructions to your assistant's system prompt to get the most out of 
 At the start of each conversation call list(topic="_bootstrap", limit=1) to load identity and memory map.
 Use the memory_map in the _bootstrap record to fetch specific records by ID — avoid blind listing.
 Before adding new information always call search to check for duplicates.
-Call topics before add to use a consistent topic name.
 Use update instead of add when similar information already exists.
-Periodically call dreaming to reorganize and clean up memory.
 ```
+
+This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#narrowing-the-tool-surface), add the matching instructions back.
+
+> **Tool names differ per client.** The names above are the MCP tool names. A client that reaches the server through an MCP-to-OpenAPI proxy renames them — Open WebUI via `mcpo`, for example, prefixes the server and the HTTP method, so `add` shows up as something like `memory_add_post`. Check the tool list your client displays and use those names in the prompt.
 
 ---
 
@@ -283,7 +325,7 @@ Run this once via any MCP client:
 }
 ```
 
-Keep the bootstrap record updated via `update` whenever a new project becomes active or workflow rules change. The `list` and `topics` tool descriptions contain inline bootstrap instructions visible to the agent at tool-discovery time.
+Keep the bootstrap record updated via `update` whenever a new project becomes active or workflow rules change. The `list` tool description contains inline bootstrap instructions visible to the agent at tool-discovery time.
 
 ---
 
@@ -375,7 +417,8 @@ mcp-memory-sqlite/
 │   ├── Tools/
 │   │   ├── MemoryTool.js             # add, update, delete, get, list, search, topics
 │   │   ├── DreamingTool.js           # dreaming tool with LLM workflow instructions
-│   │   └── ToolDefinitions.js        # Tool registry
+│   │   ├── ToolDefinitions.js        # Tool registry
+│   │   └── ToolSelection.js          # Allowlist and hidden list per instance
 │   └── Utils/
 │       └── Schemas.js                # Zod input schemas for all tools
 ├── dist/                             # Self-contained build output
@@ -385,6 +428,8 @@ mcp-memory-sqlite/
 ├── test/
 │   ├── unit.js                       # Unit tests
 │   └── integration.js                # Integration tests — waits for process close before DB cleanup
+├── scripts/
+│   └── schema-size.js                # Reports the size of each tool definition
 ├── build.cmd                         # Build & test script (Windows)
 ├── build.sh                          # Build & test script (Linux / macOS)
 ├── package.json
