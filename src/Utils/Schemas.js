@@ -14,7 +14,6 @@ export const Schemas = {
     keywords: z.string().optional(),
     importance: z.number().int().min(1).max(5).optional(),
     operations: z.array(z.object({
-      action: z.enum(['replace', 'replace_text']),
       content: z.string(),
       find: z.string().min(1).optional(),
       occurrence: z.number().int().nonnegative().optional(),

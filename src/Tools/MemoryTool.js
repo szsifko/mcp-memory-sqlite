@@ -7,9 +7,6 @@ const fts = (t) => t.replace(/[^\p{L}\p{N}]/gu, ' ').trim().split(/\s+/).slice(0
 function applyOperations(text, operations) {
   let out = text;
   for (const op of operations) {
-    if (op.action !== 'replace' && op.action !== 'replace_text') {
-      throw new Error(`Unknown operation action: ${op.action}`);
-    }
     if (op.find !== undefined) {
       // Guard applies to both find paths (single occurrence and replace_all).
       if (op.expected !== undefined && !out.includes(op.expected)) {
@@ -49,7 +46,7 @@ function applyOperations(text, operations) {
 export const MemoryTools = [
   {
     name: 'add',
-    description: 'Store a new memory. Checks for duplicates in the same topic first.',
+    description: 'Store a new memory. Duplicates within a topic are rejected.',
     inputSchema: Schemas.add,
     handler: async (args, { repo }) => {
       const data = { topic: 'general', keywords: '', importance: 3, ...args };
@@ -63,7 +60,7 @@ export const MemoryTools = [
   },
   {
     name: 'update',
-    description: 'Update content, keywords, topic or importance of a memory by ID. Use operations for targeted text edits (replace_text with find, or start/end offsets). Setting topic moves the entry (useful to consolidate inconsistently-named topics).',
+    description: 'Update a memory by ID. `operations` edits text in place instead of replacing content; setting `topic` moves the entry.',
     inputSchema: Schemas.update,
     handler: async (args, { repo }) => {
       const existing = repo.getById(args.id);
@@ -116,7 +113,7 @@ export const MemoryTools = [
   },
   {
     name: 'list',
-    description: 'List memories. SESSION START: call list(topic="_bootstrap",limit=1) first — contains identity, workflow rules, and memory_map with exact record IDs.',
+    description: 'List memories. SESSION START: call with topic="_bootstrap", limit=1 — identity, workflow rules and memory_map with record IDs.',
     inputSchema: Schemas.list,
     handler: async (args, { repo }) => {
       const d = { limit: 50, ...args };
@@ -135,7 +132,7 @@ export const MemoryTools = [
   },
   {
     name: 'topics',
-    description: 'List all topics. Fallback only — prefer list(topic="_bootstrap",limit=1) at session start.',
+    description: 'List all topics. Fallback for when `_bootstrap` is missing.',
     inputSchema: Schemas.topics,
     handler: async (_, { repo }) => ({ success: true, topics: repo.listTopics() })
   }
