@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { InstallerDatastore } from '../src/Datastore/InstallerDatastore.js';
 import { MemoryDatastore } from '../src/Datastore/MemoryDatastore.js';
 import { ToolDefinitions } from '../src/Tools/ToolDefinitions.js';
+import { selectTools } from '../src/Tools/ToolSelection.js';
 
 // ---------------------------------------------------------------------------
 // Helper: in-memory repo with schema created manually (no InstallerDatastore)
@@ -81,6 +82,42 @@ function testInstaller() {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Test: tool selection — allowlist vs hidden list
+// ---------------------------------------------------------------------------
+
+function testToolSelection() {
+  console.log('--- ToolSelection ---');
+
+  const names = (tools) => tools.map(t => t.name).sort();
+  const all = ['add', 'delete', 'dreaming', 'get', 'list', 'search', 'topics', 'update'];
+
+  console.log(' - defaults...');
+  const byDefault = selectTools(ToolDefinitions, {});
+  assert.deepEqual(names(byDefault.registered), all, 'everything should be registered by default');
+  assert.deepEqual(
+    names(byDefault.advertised),
+    ['add', 'delete', 'get', 'list', 'search', 'update'],
+    'maintenance tools should not be advertised by default'
+  );
+
+  console.log(' - empty hidden list...');
+  const everything = selectTools(ToolDefinitions, { MEMORY_HIDDEN_TOOLS: '' });
+  assert.deepEqual(names(everything.advertised), all, 'an empty list should advertise everything');
+
+  console.log(' - allowlist...');
+  const readOnly = selectTools(ToolDefinitions, { MEMORY_TOOLS: 'list,search,get' });
+  assert.deepEqual(names(readOnly.registered), ['get', 'list', 'search'], 'allowlist should drop the rest');
+  assert.deepEqual(names(readOnly.advertised), ['get', 'list', 'search'], 'allowlist should be advertised in full');
+
+  console.log(' - allowlist wins over hidden list...');
+  const both = selectTools(ToolDefinitions, { MEMORY_TOOLS: 'list,get', MEMORY_HIDDEN_TOOLS: 'list' });
+  assert.deepEqual(names(both.registered), ['get', 'list'], 'allowlist should define the registry');
+  assert.deepEqual(names(both.advertised), ['get'], 'hidden list should still apply within it');
+
+  console.log(' ✓ ToolSelection OK');
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +254,7 @@ async function testUpdateOperations() {
 async function run() {
   console.log('Starting tests...\n');
   testInstaller();
+  testToolSelection();
   await testDatastore();
   await testUpdateOperations();
   console.log('\nAll tests passed!');

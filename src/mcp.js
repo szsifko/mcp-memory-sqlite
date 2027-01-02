@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { InstallerDatastore } from './Datastore/InstallerDatastore.js';
 import { MemoryDatastore } from './Datastore/MemoryDatastore.js';
 import { ToolDefinitions } from './Tools/ToolDefinitions.js';
+import { selectTools } from './Tools/ToolSelection.js';
 import { Config } from './Config.js';
 
 new InstallerDatastore(Config.DB_PATH);
@@ -17,18 +18,11 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
-// Tools that stay callable but are not advertised to the model. Their schemas are
-// never sent with a request, which saves tokens on every turn. Set
-// MEMORY_HIDDEN_TOOLS to an empty string to advertise the full tool list again.
-const HIDDEN_TOOLS = new Set(
-  (process.env.MEMORY_HIDDEN_TOOLS ?? 'topics,dreaming')
-    .split(',')
-    .map(entry => entry.trim())
-    .filter(Boolean)
-);
+// MEMORY_TOOLS narrows the registry, MEMORY_HIDDEN_TOOLS only trims what is
+// advertised. See ToolSelection.js for the difference.
+const { registered, advertised } = selectTools(ToolDefinitions);
 
-const handlers = new Map(ToolDefinitions.map(t => [t.name, t.handler]));
-const advertised = ToolDefinitions.filter(t => !HIDDEN_TOOLS.has(t.name));
+const handlers = new Map(registered.map(t => [t.name, t.handler]));
 
 // Drop the JSON Schema dialect marker: MCP clients do not need it, and it would
 // otherwise be repeated in every advertised tool definition.
