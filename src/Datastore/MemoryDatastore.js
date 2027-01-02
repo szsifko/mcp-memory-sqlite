@@ -76,44 +76,27 @@ export class MemoryDatastore {
   }
 
   list({ topic, min_importance, limit }) {
-    if (topic && min_importance) {
-      const sql = `
-        SELECT *
-        FROM memories
-        WHERE topic = ?
-          AND importance >= ?
-        ORDER BY importance DESC, updated_at DESC
-        LIMIT ?
-      `;
-      return this.db.prepare(sql).all(topic, min_importance, limit);
-    }
+    // Build the filter instead of spelling out every combination: the two
+    // optional criteria used to need four near-identical statements.
+    const filters = [];
+    const params = [];
     if (topic) {
-      const sql = `
-        SELECT *
-        FROM memories
-        WHERE topic = ?
-        ORDER BY importance DESC, updated_at DESC
-        LIMIT ?
-      `;
-      return this.db.prepare(sql).all(topic, limit);
+      filters.push('topic = ?');
+      params.push(topic);
     }
     if (min_importance) {
-      const sql = `
-        SELECT *
-        FROM memories
-        WHERE importance >= ?
-        ORDER BY importance DESC, updated_at DESC
-        LIMIT ?
-      `;
-      return this.db.prepare(sql).all(min_importance, limit);
+      filters.push('importance >= ?');
+      params.push(min_importance);
     }
+
     const sql = `
       SELECT *
       FROM memories
+      ${filters.length ? `WHERE ${filters.join(' AND ')}` : ''}
       ORDER BY importance DESC, updated_at DESC
       LIMIT ?
     `;
-    return this.db.prepare(sql).all(limit);
+    return this.db.prepare(sql).all(...params, limit);
   }
 
   // --- Search ---------------------------------------------------------------
