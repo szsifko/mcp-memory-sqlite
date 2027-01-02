@@ -43,8 +43,8 @@
 | `delete` | Delete entry by ID. |
 | `get` | Fetch a single entry by ID. |
 | `search` | FTS5 full-text search across content, topic and keywords. |
-| `topics` | List all distinct topics — fallback if `_bootstrap` does not exist yet. |
-| `dreaming` | Paginated memory defragmentation — retrieve batches and reorganize with the LLM. |
+| `topics` | List all distinct topics — fallback if `_bootstrap` does not exist yet. Not advertised by default. |
+| `dreaming` | Paginated memory defragmentation — retrieve batches and reorganize with the LLM. Not advertised by default. |
 
 ### Targeted edits with `update` operations
 
@@ -123,6 +123,27 @@ node dist/mcp.js C:\notes.db
 ```
 
 > **Note:** In direct-path mode the target directory must already exist.
+
+### Hiding tools from the model
+
+A tool schema is sent with every request, so tools that are not part of the normal read/write path are not advertised by default:
+
+| Tool | Why it is hidden |
+|---|---|
+| `topics` | Fallback for when `_bootstrap` does not exist yet — `list` and `search` cover the normal case. |
+| `dreaming` | Batch defragmentation, run deliberately rather than mid-conversation. |
+
+Hidden tools stay fully callable over `tools/call`; they are simply absent from `tools/list`, so the model never sees their schema. In native function-calling mode this also means a model cannot invoke them on its own — trigger them from a client that knows the name, or from an instance that advertises them.
+
+```bash
+# Advertise everything (e.g. a dedicated maintenance instance)
+MEMORY_HIDDEN_TOOLS="" node dist/mcp.js maintenance
+
+# Hide a different set
+MEMORY_HIDDEN_TOOLS="topics,dreaming,delete" node dist/mcp.js work
+```
+
+Like the database path, the variable is per instance.
 
 ---
 
@@ -235,10 +256,10 @@ Add these instructions to your assistant's system prompt to get the most out of 
 At the start of each conversation call list(topic="_bootstrap", limit=1) to load identity and memory map.
 Use the memory_map in the _bootstrap record to fetch specific records by ID — avoid blind listing.
 Before adding new information always call search to check for duplicates.
-Call topics before add to use a consistent topic name.
 Use update instead of add when similar information already exists.
-Periodically call dreaming to reorganize and clean up memory.
 ```
+
+This prompt covers the tools that are advertised by default. If you re-enable `topics` or `dreaming` via [`MEMORY_HIDDEN_TOOLS`](#hiding-tools-from-the-model), add the matching instructions back.
 
 ---
 
@@ -283,7 +304,7 @@ Run this once via any MCP client:
 }
 ```
 
-Keep the bootstrap record updated via `update` whenever a new project becomes active or workflow rules change. The `list` and `topics` tool descriptions contain inline bootstrap instructions visible to the agent at tool-discovery time.
+Keep the bootstrap record updated via `update` whenever a new project becomes active or workflow rules change. The `list` tool description contains inline bootstrap instructions visible to the agent at tool-discovery time.
 
 ---
 
